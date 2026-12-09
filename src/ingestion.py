@@ -1,7 +1,10 @@
 """Load policy PDFs with table-aware extraction and page-level OCR."""
 
 import os
+import re
 from io import BytesIO
+from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
@@ -44,6 +47,23 @@ def _markdown_header(header: list[str]) -> str:
     return "| " + " | ".join(header) + " |\n| " + " | ".join("---" for _ in header) + " |"
 
 
+@dataclass
+class _ActiveTableHeader:
+    header: list[str]
+    x0: float
+    x1: float
+    page_number: int
+
+
+def _looks_like_header(row: list[str]) -> bool:
+    cells = [cell.strip() for cell in row if cell.strip()]
+    return (
+        len(cells) >= 2
+        and all(len(cell) <= 60 and len(cell.split()) <= 8 for cell in cells)
+        and not any(re.search(r"\d|[$%]", cell) for cell in cells)
+    )
+
+
 def _table_row_chunks(header: list[str], rows: list[list[str]]) -> list[str]:
     header_text = _markdown_header(header)
     chunks = []
@@ -62,7 +82,11 @@ def _table_row_chunks(header: list[str], rows: list[list[str]]) -> list[str]:
     return chunks
 
 
-def _table_parts(page: Any, active_headers: dict[int, list[str]]) -> tuple[list[tuple[list[str], list[list[str]]]], str]:
+def _table_parts(
+    page: Any,
+    active_headers: dict[int, _ActiveTableHeader],
+    page_number: int,
+) -> tuple[list[tuple[list[str], list[list[str]]]], str]:
     tables = []
     bounds = []
     found_tables = page.find_tables()
@@ -71,14 +95,32 @@ def _table_parts(page: Any, active_headers: dict[int, list[str]]) -> tuple[list[
         if not rows:
             continue
         bounds.append(found_table.bbox)
-        previous_header = active_headers.get(index)
+        previous = active_headers.get(index)
         first_row = rows[0]
-        header = previous_header if previous_header and first_row == previous_header else first_row
-        body = rows[1:]
+        continues_previous = (
+            previous is not None
+            and previous.page_number == page_number - 1
+            and len(first_row) == len(previous.header)
+            and abs(found_table.bbox[0] - previous.x0) <= 12
+            and abs(found_table.bbox[2] - previous.x1) <= 12
+            and first_row != previous.header
+            and not _looks_like_header(first_row)
+        )
+        if continues_previous:
+            header = previous.header
+            body = rows
+        else:
+            header = previous.header if previous and first_row == previous.header else first_row
+            body = rows[1:]
         if not header or not any(header):
             continue
         body = [row for row in body if row != header and any(row)]
-        active_headers[index] = header
+        active_headers[index] = _ActiveTableHeader(
+            header=list(header),
+            x0=found_table.bbox[0],
+            x1=found_table.bbox[2],
+            page_number=page_number,
+        )
         tables.append((header, body))
 
     prose_page = page.filter(
@@ -87,12 +129,16 @@ def _table_parts(page: Any, active_headers: dict[int, list[str]]) -> tuple[list[
     return tables, prose_page.extract_text() or ""
 
 
-def _run_ocr(page: Any) -> str:
+@lru_cache(maxsize=1)
+def _get_ocr_engine() -> Any:
     from rapidocr_onnxruntime import RapidOCR
+    return RapidOCR()
 
+
+def _run_ocr(page: Any) -> str:
     pixmap = page.get_pixmap(matrix=fitz.Matrix(200 / 72, 200 / 72), alpha=False)
     image = Image.open(BytesIO(pixmap.tobytes("png"))).convert("RGB")
-    result, _elapsed = RapidOCR()(np.asarray(image))
+    result, _elapsed = _get_ocr_engine()(np.asarray(image))
     if not result:
         return ""
     ordered = sorted(result, key=lambda item: (min(point[1] for point in item[0]),
@@ -102,7 +148,7 @@ def _run_ocr(page: Any) -> str:
 
 def _load_pdf(filename: str, path: str, splitter: RecursiveCharacterTextSplitter) -> list[Document]:
     documents = []
-    active_headers: dict[int, list[str]] = {}
+    active_headers: dict[int, _ActiveTableHeader] = {}
     with fitz.open(path) as pdf, pdfplumber.open(path) as parsed_pdf:
         for page_number, (pdf_page, text_page) in enumerate(zip(pdf, parsed_pdf.pages)):
             selectable_text = pdf_page.get_text("text").strip()
@@ -120,7 +166,7 @@ def _load_pdf(filename: str, path: str, splitter: RecursiveCharacterTextSplitter
                     ]))
                 continue
 
-            tables, prose = _table_parts(text_page, active_headers)
+            tables, prose = _table_parts(text_page, active_headers, page_number)
             for header, rows in tables:
                 for table_chunk in _table_row_chunks(header, rows):
                     documents.append(Document(

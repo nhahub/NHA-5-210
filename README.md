@@ -1,126 +1,139 @@
-# NovaCorp Employee RAG Portal
+# NovaCorp Employee Portal
 
-An employee-facing retrieval-augmented assistant built with Streamlit, LangChain Core,
-ChromaDB, and Google Gemini. It combines company policy documents, operational facts,
-role-scoped employee records, confirmation-gated HR actions, and optional public web search.
+NovaCorp Employee Portal is a Streamlit prototype for employee self-service. It combines a conversational assistant with company policy documents, employee records, HR request workflows, and optional public web search. The sample employee and policy data are synthetic.
 
-## Features
-
-- SQLite authentication with bcrypt password hashes and an employee profile dashboard.
-- A router for policy retrieval, read-only SQL, HR actions, and external web search.
-- Hybrid policy retrieval using ChromaDB and the project's custom `RRFRetriever`.
-- Role-based access control for documents, SQL data, and action permissions.
-- Proposals for leave requests and expense claims that require explicit confirmation before writing.
-- Optional Tavily or Serper search for public information outside NovaCorp's policies.
-- Table-aware extraction for long, multi-page PDFs and RapidOCR fallback for scanned pages.
+The application uses a small routing agent to send each question to the right source. Policy questions use hybrid document retrieval; questions about employee or transaction records use constrained SQL; leave and expense requests use a confirmation-gated action flow; and questions about public information can use an external search provider.
 
 ## Architecture
 
-The RAG chain is plain `langchain_core`; the project has zero `langchain_classic` dependency.
-The custom `RRFRetriever` combines semantic and BM25 results. When Gemini embeddings are
-unavailable, BM25 retrieval remains available offline.
+```mermaid
+flowchart TD
+    User[Employee or HR user] --> UI[Streamlit portal<br/>app.py]
+    UI --> Auth[SQLite login<br/>bcrypt password check]
+    Auth --> Session[Session profile and chat history]
+    Session --> Agent[RAGAgent<br/>condense follow-up and route]
 
-The assistant routes each question to one of four paths:
+    Agent -->|POLICY or SQL| Hybrid[Role-filtered hybrid retrieval]
+    Agent -->|SQL| SQL[Generate, validate, and run read-only SQL]
+    Agent -->|WEB_SEARCH| Web[Optional Tavily or Serper search]
+    Agent -->|ACTION| Propose[Parse and validate HR action]
 
-1. **Policy search:** hybrid retrieval over generated PDFs and 12 operational seed facts.
-2. **SQL:** generated read-only SQLite queries validated against approved tables and columns.
-3. **HR actions:** a structured proposal for a leave request or expense claim, followed by
-   a user confirmation card before any database write.
-4. **Public web search:** optional Tavily or Serper results for external questions.
+    Hybrid --> Context[Retrieved context]
+    SQL --> Context
+    Web --> Context
+    Session --> Prompt[Answer prompt with employee profile and chat history]
+    Context --> Prompt
+    Prompt --> LLM[Gemini 2.5 Flash<br/>Ollama fallback]
+    LLM --> Answer[Answer with source badges]
+    Answer --> UI
 
-### Role-based access
+    Propose --> Pending[Pending action summary]
+    Pending --> Confirm{Confirm or cancel}
+    Confirm -->|Confirm| Write[Fixed parameterized SQLite write]
+    Confirm -->|Cancel| UI
+    Write --> UI
+```
 
-Standard employees retrieve public documents and can query only their own employee and
-transaction records. Human Resources users can retrieve HR-only compensation documents
-and run company-wide SQL queries. Only HR users can approve or reject leave requests and
-expense claims; employees may submit their own requests. SQL is read-only and HR writes use
-fixed, parameterized statements.
+### A request from sign-in to answer
 
-Document access is stored in each chunk's `access_level` metadata. The salary bands report
-and scanned HR audit memo are tagged `hr_only`; other policy documents are public. SQL
-scoping and action permissions are enforced independently of the document retriever.
+1. **Authentication:** The user signs in with an employee ID and password. `src/auth.py` checks the bcrypt hash in SQLite and returns the employee profile without its password hash. The department name `Human Resources` determines whether the session has the `hr` or `employee` access level.
+2. **Conversation context:** Each signed-in session has its own `RAGAgent`. When a conversation already has history, the agent asks the model to rewrite the latest message as a standalone question. It keeps up to 20 prior messages for follow-up handling.
+3. **Routing:** The model chooses one of four routes: `POLICY`, `SQL`, `ACTION`, or `WEB_SEARCH`. If routing fails or returns an unknown route, the agent falls back to `POLICY`.
+4. **Context gathering:** Policy and SQL routes use role-filtered hybrid retrieval; SQL results are added to that context. `WEB_SEARCH` uses public search results without also querying the internal policy index. The action route prepares a pending action and returns it to the interface for review.
+5. **Answer and sources:** The answer chain combines the current question, recent conversation, the signed-in employee profile, and retrieved context. The UI displays source badges and, for SQL requests, the generated query in an expander.
 
-### PDF extraction
+## Retrieval and document ingestion
 
-`src/ingestion.py` uses PyMuPDF and pdfplumber to separate table regions from surrounding
-prose. Large tables are chunked by row group with their Markdown header repeated on every
-chunk, including later pages. Narrative text beneath a table is extracted separately.
-Pages with fewer than 40 characters of selectable text are rendered at 200 DPI and read
-with RapidOCR (`rapidocr-onnxruntime`), so both image-only PDFs and scanned pages inside
-otherwise native-text PDFs enter the same retrieval index. Each chunk records its source,
-page, access level, and extraction method.
+`src/ingestion.py` converts the PDFs in `data/documents/` into chunks with source, page, access-level, and extraction-method metadata.
 
-Generated material includes 3-page benefits and travel schedules, a 4-page compensation
-directory, two standalone scanned addenda/memos, and a scanned bereavement appendix page
-in the leave policy report.
+- Pages with at least 40 selectable characters are treated as text pages. `pdfplumber` extracts tables as row groups with repeated headers; table text is removed from the prose extraction to avoid indexing it twice.
+- Pages with less selectable text are rendered at 200 DPI and passed through RapidOCR. OCR text and prose use 1,000-character chunks with 200-character overlap.
+- The pipeline also indexes the operational facts in `KNOWLEDGE_SEED` from `src/database.py`.
+- `salary_bands_report.pdf` and `scanned_hr_audit_memo_2026.pdf` are marked `hr_only`. Other PDFs default to `public`; add new restricted documents to `HR_ONLY_DOCUMENTS` in `src/ingestion.py` before indexing them.
 
-## Quick start
+`scripts/build_vectorstore.py` rebuilds the persistent Chroma collection in `chroma_db/` using Gemini embeddings (`models/gemini-embedding-001`). Rebuilding resets the collection and embeds documents in batches. At runtime, `src/retriever.py` combines Chroma semantic search and BM25 lexical search, taking up to five results from each and merging their ranks with reciprocal rank fusion (equal weights; RRF constant 60). BM25 uses case-folded, Unicode-normalized tokenization; the fused list is limited to five results. If a Google API key is unavailable, or semantic retrieval fails, the retriever uses BM25 results alone.
 
-Install dependencies:
+## Data and access controls
+
+The local SQLite database is `data/employees.db`. It contains an `employees` table and four transaction tables: `expense_claims`, `leave_requests`, `payroll_history`, and `training_enrollments`. The transaction tables are created and seeded by `ensure_transactional_tables()` when the app starts (and during database initialization).
+
+| Capability | Employee access | HR access |
+| --- | --- | --- |
+| Policy documents | Public documents | Public and `hr_only` documents |
+| SQL lookups | One approved table per query, scoped to the signed-in employee | One approved table per query; company-wide lookup is allowed |
+| HR actions | Submit leave requests and expense claims | Submit requests and review/approve or reject leave requests and expense claims |
+
+SQL is generated by the model, then checked before execution. The validator permits one `SELECT` from one approved table, checks referenced columns, rejects writes, joins, subqueries, and unsupported syntax, and executes against SQLite in read-only mode. Employee queries must include the employee ID scope (`employees.id` or the transaction table's `employee_id`); `OR` and `NOT` are rejected for employee queries so the scope cannot be negated or bypassed. Arithmetic expressions are allowed while wildcard selection remains blocked. HR query output is capped at 100 rows. If a generated query fails validation or execution, the tool asks for one corrected query; if SQL generation itself fails, it returns an error without executing a query.
+
+For actions, the model extracts a JSON proposal; application code validates its fields and permissions without writing to the database. Leave-request days must match the inclusive date range. Before presenting an HR review action, the app checks that the record exists, is still `Pending`, and belongs to someone other than the reviewing HR user; these conditions are checked again when the action executes. Only the confirmation button executes a fixed, parameterized `INSERT` or `UPDATE`. Supported employee submissions are leave requests and expense claims. HR users can also approve or reject these requests.
+
+## Models and optional services
+
+| Purpose | Default | Configuration |
+| --- | --- | --- |
+| Chat, routing, SQL generation, and action extraction | Gemini 2.5 Flash | `GOOGLE_API_KEY` |
+| Chat fallback | Local Ollama `llama3.2` | Install and run Ollama; optionally set `OLLAMA_MODEL` |
+| Document embeddings | Gemini `gemini-embedding-001` | `GOOGLE_API_KEY` (required to build the vector store) |
+| Public web search | Tavily, or Serper if Tavily is not configured | `TAVILY_API_KEY` or `SERPER_API_KEY` |
+
+Without `GOOGLE_API_KEY`, chat selects Ollama directly and retrieval uses BM25 only. The vector store still needs to exist; its initial build requires the Google key. Web search is skipped when neither search key is configured. If both search keys are set, Tavily is used.
+
+## Run locally
+
+Requirements: Python 3.10 or later. From the repository root:
+
+```bash
+python -m venv .venv
+```
+
+Activate the environment (`.venv\Scripts\Activate.ps1` in PowerShell, or `source .venv/bin/activate` on macOS/Linux), then install dependencies and configure the model key:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Create `.env` from `.env.example` and set `GOOGLE_API_KEY` for Gemini embeddings and answers.
-Generate the demo data and documents, then build the vector store:
+Copy `.env.example` to `.env` and set `GOOGLE_API_KEY`, then build the local Chroma index and start the app:
 
 ```bash
-python scripts/generate_employees.py
-python scripts/init_db.py
-python scripts/generate_documents.py
+cp .env.example .env
+# Edit .env and add your Google API key
 python scripts/build_vectorstore.py
 streamlit run app.py
 ```
 
-`data/employees.xlsx` contains synthetic plaintext demo credentials for local sign-in.
-It is demo data, not a secure credential store. Authentication uses bcrypt hashes in SQLite.
-
-The 12 static operational facts are defined in `src/database.py` as `KNOWLEDGE_SEED`.
-After editing those facts, rebuild ChromaDB with:
+The repository includes a sample SQLite database, workbook, and policy PDFs. The vector index is generated locally and is not tracked. To regenerate the synthetic employee data and database, run:
 
 ```bash
+python scripts/generate_employees.py
+python scripts/init_db.py
+```
+
+To regenerate the policy PDFs before rebuilding the index, run:
+
+```bash
+python scripts/generate_documents.py
 python scripts/build_vectorstore.py
 ```
 
-## Generated documents
+`generate_employees.py` overwrites `data/employees.xlsx`; `init_db.py` recreates the employee table from that workbook. The workbook contains generated demo passwords for the synthetic accounts and can be used to find a login ID and password.
 
-The six native-text policy PDFs cover the employee handbook, onboarding, return-to-office,
-salary bands, benefits, and leave. The generator also creates:
+## Project layout
 
-- `scanned_remote_work_addendum_2026.pdf` — two image-only public pages.
-- `scanned_hr_audit_memo_2026.pdf` — one image-only HR-only page.
-- A final image-only sign-off and bereavement addendum page in `leave_policy_report.pdf`.
+| Path | Responsibility |
+| --- | --- |
+| `app.py` | Streamlit login, profile sidebar, chat, source display, and action confirmation UI |
+| `src/agent.py` | Follow-up condensation, four-way routing, answer composition, and citation formatting |
+| `src/retriever.py` | Chroma persistence, Gemini embeddings, BM25, access filtering, and rank fusion |
+| `src/ingestion.py` | PDF text/table extraction, OCR, chunking, and document metadata |
+| `src/sql_tool.py` | SQL generation, validation, read-only execution, and result documents |
+| `src/action_tool.py` | HR action parsing, validation, pending actions, and confirmed writes |
+| `src/auth.py`, `src/database.py` | Password authentication, access-level mapping, SQLite setup, and seed data |
+| `src/llm.py`, `src/config.py` | Model setup, fallback behavior, and repository data paths |
+| `src/web_search_tool.py` | Optional Tavily and Serper adapters |
+| `scripts/` | Synthetic data generation, database/index setup, and retrieval/RAG evaluation |
+| `tests/` | Tests for retrieval, ingestion, SQL safety, routing, database setup, RBAC, and actions |
+| `reports/` | Retrieval baseline and evaluation artifacts |
 
-## Evaluation and checks
+## Scope
 
-```bash
-pytest
-python scripts/verify_upgrade.py
-python scripts/evaluate_rag.py --dry-run
-```
-
-The dry run checks seed coverage and transaction tables without calling an LLM. Live
-evaluation also checks expected facts and source retrieval, including later-page table
-rows, scanned OCR facts, and HR-scoped cases.
-
-## Project structure
-
-```text
-app.py
-src/
-  agent.py                 # Router, plain langchain_core chain, and tool context
-  action_tool.py           # Confirmation-gated leave and expense writes
-  auth.py                  # Authentication and access-level mapping
-  database.py              # Employee data, transactions, and KNOWLEDGE_SEED
-  ingestion.py             # Table-aware PDF extraction and RapidOCR fallback
-  retriever.py             # Custom RRFRetriever and role filters
-  sql_tool.py              # Validated, read-only SQLite queries
-  web_search_tool.py       # Tavily and Serper adapters
-scripts/
-  generate_documents.py    # Native policy PDFs and scanned-image PDFs
-  build_vectorstore.py
-  evaluate_rag.py
-  verify_upgrade.py
-tests/
-```
+This project is a local prototype built around synthetic records and a single SQLite database. The generated workbook includes demo passwords in plaintext so users can sign in; do not replace the synthetic records with real employee information or use this setup as a production identity or HR system.

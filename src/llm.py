@@ -45,7 +45,6 @@ def get_llm(model: str = GEMINI_MODEL, temperature: float = 0.0) -> Any:
         model=model,
         google_api_key=google_api_key,
         temperature=temperature,
-        convert_system_message_to_human=True,
     )
     def logged_ollama_fallback(prompt: Any) -> Any:
         logger.warning(

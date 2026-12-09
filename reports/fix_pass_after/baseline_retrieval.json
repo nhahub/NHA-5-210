@@ -1,0 +1,692 @@
+{
+  "mode": "bm25-only",
+  "k": 5,
+  "n": 25,
+  "overall": {
+    "n": 25,
+    "Hit@1": 0.84,
+    "Hit@3": 1.0,
+    "Hit@5": 1.0,
+    "Recall@5": 1.0,
+    "MRR": 0.9133,
+    "nDCG@5": 0.9357
+  },
+  "by_extraction_method": {
+    "ocr": {
+      "n": 4,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "seed": {
+      "n": 10,
+      "Hit@1": 0.9,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 0.95,
+      "nDCG@5": 0.9631
+    },
+    "text": {
+      "n": 11,
+      "Hit@1": 0.7273,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 0.8485,
+      "nDCG@5": 0.8874
+    }
+  },
+  "by_document": {
+    "benefits_guide.pdf": {
+      "n": 3,
+      "Hit@1": 0.6667,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 0.8333,
+      "nDCG@5": 0.877
+    },
+    "company_guide:Company holidays": {
+      "n": 1,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "company_guide:Expense reimbursement": {
+      "n": 1,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "company_guide:HR service-level agreement": {
+      "n": 1,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "company_guide:IT support": {
+      "n": 1,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "company_guide:Laptop refresh cycle": {
+      "n": 1,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "company_guide:Learning and development": {
+      "n": 1,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "company_guide:Payroll schedule": {
+      "n": 1,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "company_guide:Remote-work stipend": {
+      "n": 1,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "company_guide:Security incident reporting": {
+      "n": 1,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "company_guide:Travel per-diem": {
+      "n": 1,
+      "Hit@1": 0.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 0.5,
+      "nDCG@5": 0.6309
+    },
+    "employee_handbook.pdf": {
+      "n": 2,
+      "Hit@1": 0.5,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 0.75,
+      "nDCG@5": 0.8155
+    },
+    "leave_policy_report.pdf": {
+      "n": 2,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "onboarding_policy.pdf": {
+      "n": 1,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "return_to_office_policy.pdf": {
+      "n": 2,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "salary_bands_report.pdf": {
+      "n": 2,
+      "Hit@1": 0.5,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 0.6667,
+      "nDCG@5": 0.75
+    },
+    "scanned_hr_audit_memo_2026.pdf": {
+      "n": 1,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "scanned_remote_work_addendum_2026.pdf": {
+      "n": 2,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    }
+  },
+  "by_access_level": {
+    "employee": {
+      "n": 22,
+      "Hit@1": 0.8636,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 0.9318,
+      "nDCG@5": 0.9497
+    },
+    "hr": {
+      "n": 3,
+      "Hit@1": 0.6667,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 0.7778,
+      "nDCG@5": 0.8333
+    }
+  },
+  "by_question_type": {
+    "exact_id": {
+      "n": 4,
+      "Hit@1": 0.25,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 0.5833,
+      "nDCG@5": 0.6905
+    },
+    "ocr": {
+      "n": 4,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "policy": {
+      "n": 7,
+      "Hit@1": 1.0,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 1.0,
+      "nDCG@5": 1.0
+    },
+    "seed": {
+      "n": 10,
+      "Hit@1": 0.9,
+      "Hit@3": 1.0,
+      "Hit@5": 1.0,
+      "Recall@5": 1.0,
+      "MRR": 0.95,
+      "nDCG@5": 0.9631
+    }
+  },
+  "cases": [
+    {
+      "question": "What are the core conduct expectations?",
+      "expected_source": "employee_handbook.pdf",
+      "access_level": "employee",
+      "q_type": "policy",
+      "extraction_method": "text",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "employee_handbook.pdf",
+        "employee_handbook.pdf",
+        "employee_handbook.pdf",
+        "employee_handbook.pdf",
+        "company_guide:Learning and development"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What should I complete during my first 30 days?",
+      "expected_source": "onboarding_policy.pdf",
+      "access_level": "employee",
+      "q_type": "policy",
+      "extraction_method": "text",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "onboarding_policy.pdf",
+        "onboarding_policy.pdf",
+        "onboarding_policy.pdf",
+        "onboarding_policy.pdf",
+        "company_guide:IT support"
+      ],
+      "hit": true
+    },
+    {
+      "question": "How often am I expected to work from the office?",
+      "expected_source": "return_to_office_policy.pdf",
+      "access_level": "employee",
+      "q_type": "policy",
+      "extraction_method": "text",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "return_to_office_policy.pdf",
+        "employee_handbook.pdf",
+        "scanned_remote_work_addendum_2026.pdf",
+        "return_to_office_policy.pdf",
+        "return_to_office_policy.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What salary band applies to a senior engineer?",
+      "expected_source": "salary_bands_report.pdf",
+      "access_level": "hr",
+      "q_type": "policy",
+      "extraction_method": "text",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "salary_bands_report.pdf",
+        "salary_bands_report.pdf",
+        "salary_bands_report.pdf",
+        "salary_bands_report.pdf",
+        "salary_bands_report.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What health plan benefits and copays are available?",
+      "expected_source": "benefits_guide.pdf",
+      "access_level": "employee",
+      "q_type": "policy",
+      "extraction_method": "text",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "benefits_guide.pdf",
+        "benefits_guide.pdf",
+        "benefits_guide.pdf",
+        "benefits_guide.pdf",
+        "return_to_office_policy.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "How much paid leave can employees take?",
+      "expected_source": "leave_policy_report.pdf",
+      "access_level": "employee",
+      "q_type": "policy",
+      "extraction_method": "text",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "leave_policy_report.pdf",
+        "leave_policy_report.pdf",
+        "leave_policy_report.pdf",
+        "leave_policy_report.pdf",
+        "leave_policy_report.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What does benefits matrix row BEN-063 say about emergency authorization?",
+      "expected_source": "benefits_guide.pdf",
+      "access_level": "employee",
+      "q_type": "exact_id",
+      "extraction_method": "text",
+      "first_hit_rank": 1,
+      "retrieved_count": 5,
+      "top_sources": [
+        "benefits_guide.pdf",
+        "benefits_guide.pdf",
+        "benefits_guide.pdf",
+        "benefits_guide.pdf",
+        "benefits_guide.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What is the emergency out-of-network pre-authorization exception?",
+      "expected_source": "benefits_guide.pdf",
+      "access_level": "employee",
+      "q_type": "exact_id",
+      "extraction_method": "text",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "benefits_guide.pdf",
+        "benefits_guide.pdf",
+        "leave_policy_report.pdf",
+        "benefits_guide.pdf",
+        "return_to_office_policy.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What destination and lodging cap are listed for schedule TRV-068?",
+      "expected_source": "employee_handbook.pdf",
+      "access_level": "employee",
+      "q_type": "exact_id",
+      "extraction_method": "text",
+      "first_hit_rank": 1,
+      "retrieved_count": 5,
+      "top_sources": [
+        "employee_handbook.pdf",
+        "employee_handbook.pdf",
+        "employee_handbook.pdf",
+        "employee_handbook.pdf",
+        "employee_handbook.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What role and band minimum are listed for role NC-087?",
+      "expected_source": "salary_bands_report.pdf",
+      "access_level": "hr",
+      "q_type": "exact_id",
+      "extraction_method": "text",
+      "first_hit_rank": 2,
+      "retrieved_count": 5,
+      "top_sources": [
+        "salary_bands_report.pdf",
+        "salary_bands_report.pdf",
+        "salary_bands_report.pdf",
+        "salary_bands_report.pdf",
+        "salary_bands_report.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What does the signed 2026 international remote-work addendum allow?",
+      "expected_source": "scanned_remote_work_addendum_2026.pdf",
+      "access_level": "employee",
+      "q_type": "ocr",
+      "extraction_method": "ocr",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "scanned_remote_work_addendum_2026.pdf",
+        "scanned_remote_work_addendum_2026.pdf",
+        "leave_policy_report.pdf",
+        "company_guide:Remote-work stipend",
+        "return_to_office_policy.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What ergonomic chair amount supersedes the older allowance?",
+      "expected_source": "scanned_remote_work_addendum_2026.pdf",
+      "access_level": "employee",
+      "q_type": "ocr",
+      "extraction_method": "ocr",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "scanned_remote_work_addendum_2026.pdf",
+        "benefits_guide.pdf",
+        "company_guide:Remote-work stipend",
+        "leave_policy_report.pdf",
+        "employee_handbook.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "How many paid bereavement days does the 2026 appendix grant for immediate family?",
+      "expected_source": "leave_policy_report.pdf",
+      "access_level": "employee",
+      "q_type": "ocr",
+      "extraction_method": "ocr",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "leave_policy_report.pdf",
+        "leave_policy_report.pdf",
+        "employee_handbook.pdf",
+        "benefits_guide.pdf",
+        "scanned_remote_work_addendum_2026.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What is the Q4 2026 merit pool and executive approval threshold?",
+      "expected_source": "scanned_hr_audit_memo_2026.pdf",
+      "access_level": "hr",
+      "q_type": "ocr",
+      "extraction_method": "ocr",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "scanned_hr_audit_memo_2026.pdf",
+        "leave_policy_report.pdf",
+        "scanned_remote_work_addendum_2026.pdf",
+        "company_guide:Company holidays",
+        "benefits_guide.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "When is payroll processed?",
+      "expected_source": "company_guide:Payroll schedule",
+      "access_level": "employee",
+      "q_type": "seed",
+      "extraction_method": "seed",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "company_guide:Payroll schedule",
+        "benefits_guide.pdf",
+        "onboarding_policy.pdf",
+        "return_to_office_policy.pdf",
+        "scanned_remote_work_addendum_2026.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "Where can I get IT support?",
+      "expected_source": "company_guide:IT support",
+      "access_level": "employee",
+      "q_type": "seed",
+      "extraction_method": "seed",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "company_guide:IT support",
+        "return_to_office_policy.pdf",
+        "return_to_office_policy.pdf",
+        "leave_policy_report.pdf",
+        "company_guide:Learning and development"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What is the HR service-level agreement?",
+      "expected_source": "company_guide:HR service-level agreement",
+      "access_level": "employee",
+      "q_type": "seed",
+      "extraction_method": "seed",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "company_guide:HR service-level agreement",
+        "company_guide:Payroll schedule",
+        "company_guide:Badge and Wi-Fi access",
+        "benefits_guide.pdf",
+        "onboarding_policy.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What is the remote-work stipend?",
+      "expected_source": "company_guide:Remote-work stipend",
+      "access_level": "employee",
+      "q_type": "seed",
+      "extraction_method": "seed",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "company_guide:Remote-work stipend",
+        "scanned_remote_work_addendum_2026.pdf",
+        "benefits_guide.pdf",
+        "return_to_office_policy.pdf",
+        "employee_handbook.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "How many company holidays do we get?",
+      "expected_source": "company_guide:Company holidays",
+      "access_level": "employee",
+      "q_type": "seed",
+      "extraction_method": "seed",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "company_guide:Company holidays",
+        "company_guide:Security incident reporting",
+        "leave_policy_report.pdf",
+        "employee_handbook.pdf",
+        "employee_handbook.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What is the expense reimbursement process?",
+      "expected_source": "company_guide:Expense reimbursement",
+      "access_level": "employee",
+      "q_type": "seed",
+      "extraction_method": "seed",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "company_guide:Expense reimbursement",
+        "benefits_guide.pdf",
+        "employee_handbook.pdf",
+        "onboarding_policy.pdf",
+        "onboarding_policy.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "How does the learning and development budget work?",
+      "expected_source": "company_guide:Learning and development",
+      "access_level": "employee",
+      "q_type": "seed",
+      "extraction_method": "seed",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "company_guide:Learning and development",
+        "employee_handbook.pdf",
+        "benefits_guide.pdf",
+        "onboarding_policy.pdf",
+        "scanned_remote_work_addendum_2026.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What is the travel per-diem policy?",
+      "expected_source": "company_guide:Travel per-diem",
+      "access_level": "employee",
+      "q_type": "seed",
+      "extraction_method": "seed",
+      "first_hit_rank": 1,
+      "retrieved_count": 5,
+      "top_sources": [
+        "employee_handbook.pdf",
+        "company_guide:Travel per-diem",
+        "employee_handbook.pdf",
+        "employee_handbook.pdf",
+        "employee_handbook.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "How do I report a security incident?",
+      "expected_source": "company_guide:Security incident reporting",
+      "access_level": "employee",
+      "q_type": "seed",
+      "extraction_method": "seed",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "company_guide:Security incident reporting",
+        "employee_handbook.pdf",
+        "company_guide:Expense reimbursement",
+        "leave_policy_report.pdf",
+        "employee_handbook.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What is the return to office schedule?",
+      "expected_source": "return_to_office_policy.pdf",
+      "access_level": "employee",
+      "q_type": "policy",
+      "extraction_method": "text",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "return_to_office_policy.pdf",
+        "return_to_office_policy.pdf",
+        "leave_policy_report.pdf",
+        "employee_handbook.pdf",
+        "return_to_office_policy.pdf"
+      ],
+      "hit": true
+    },
+    {
+      "question": "What are the laptop refresh cycle guidelines?",
+      "expected_source": "company_guide:Laptop refresh cycle",
+      "access_level": "employee",
+      "q_type": "seed",
+      "extraction_method": "seed",
+      "first_hit_rank": 0,
+      "retrieved_count": 5,
+      "top_sources": [
+        "company_guide:Laptop refresh cycle",
+        "company_guide:IT support",
+        "return_to_office_policy.pdf",
+        "employee_handbook.pdf",
+        "employee_handbook.pdf"
+      ],
+      "hit": true
+    }
+  ]
+}

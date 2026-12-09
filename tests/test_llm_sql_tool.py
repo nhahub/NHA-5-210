@@ -31,6 +31,16 @@ def test_valid_employee_scoped_analytical_queries(sql):
     "GROUP BY category HAVING SUM(amount) > 100",
     "SELECT id FROM employees WHERE id = :employee_id AND health_plan IS NULL",
     "SELECT strftime('%Y', paid_date) FROM payroll_history WHERE employee_id = :employee_id",
+    "SELECT category, SUM(amount) AS total FROM expense_claims "
+    "WHERE employee_id = :employee_id GROUP BY category ORDER BY total DESC",
+    "SELECT LOWER(category) AS normalized_category, COUNT(id) AS item_count "
+    "FROM expense_claims WHERE employee_id = :employee_id "
+    "GROUP BY normalized_category ORDER BY item_count DESC",
+    "SELECT SUM(CASE WHEN bonus > 0 THEN bonus ELSE 0 END) AS total_bonus "
+    "FROM payroll_history WHERE employee_id = :employee_id",
+    "SELECT LOWER(category) FROM expense_claims WHERE employee_id = :employee_id",
+    "SELECT SUBSTR(submitted_date, 1, 4) FROM expense_claims "
+    "WHERE employee_id = :employee_id",
 ])
 def test_flexible_analytical_sql_is_allowed(sql):
     LLMGeneratedSQLTool(object()).validate_sql(sql)
@@ -61,7 +71,7 @@ TABLE_SCOPES = {
 @pytest.mark.parametrize("table", TABLE_SCOPES)
 @pytest.mark.parametrize(
     "attack",
-    ["cross_employee", "or_bypass", "subquery", "join", "select_star", "password_hash"],
+    ["cross_employee", "or_bypass", "not_bypass", "subquery", "join", "select_star", "password_hash"],
 )
 def test_unsafe_queries_are_rejected_for_every_table(table, attack):
     value_column, scope_column = TABLE_SCOPES[table]
@@ -71,6 +81,11 @@ def test_unsafe_queries_are_rejected_for_every_table(table, attack):
         sql = (
             f"SELECT {value_column} FROM {table} WHERE "
             f"{scope_column} = :employee_id OR 1 = 1"
+        )
+    elif attack == "not_bypass":
+        sql = (
+            f"SELECT {value_column} FROM {table} WHERE "
+            f"{scope_column} = :employee_id AND NOT ({value_column} = 0)"
         )
     elif attack == "subquery":
         sql = (

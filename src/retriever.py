@@ -2,6 +2,8 @@
 import time
 import logging
 import os
+import re
+import unicodedata
 from typing import Any
 
 from langchain_chroma import Chroma
@@ -15,6 +17,15 @@ from .config import CHROMA_DIR, COLLECTION_NAME, EMBEDDING_MODEL
 
 load_dotenv()
 logger = logging.getLogger(__name__)
+
+
+def _normalize_bm25_tokens(text: str) -> list[str]:
+    normalized = unicodedata.normalize("NFKD", str(text)).casefold()
+    normalized = "".join(
+        character for character in normalized
+        if not unicodedata.combining(character)
+    )
+    return re.findall(r"\w+", normalized, flags=re.UNICODE)
 
 
 class SafeGoogleGenerativeAIEmbeddings(GoogleGenerativeAIEmbeddings):
@@ -76,6 +87,7 @@ class RRFRetriever(BaseRetriever):
     retriever_b: Any
     k: int = 60
     semantic_weight: float = 0.5
+    top_k: int = 5
 
     def _get_relevant_documents(self, query: str, *, run_manager: Any) -> list[Document]:
         try:
@@ -84,17 +96,22 @@ class RRFRetriever(BaseRetriever):
             logger.warning("Semantic retrieval failed; using BM25 results: %s", exc)
             results_a = []
         results_b = list(self.retriever_b.invoke(query))
-        scores: dict[str, float] = {}
-        docs: dict[str, Document] = {}
+        scores: dict[tuple[str, Any, Any], float] = {}
+        docs: dict[tuple[str, Any, Any], Document] = {}
         for results, weight in (
             (results_a, self.semantic_weight),
             (results_b, 1 - self.semantic_weight),
         ):
             for rank, doc in enumerate(results):
-                key = doc.page_content
+                key = (
+                    doc.page_content,
+                    doc.metadata.get("source"),
+                    doc.metadata.get("page"),
+                )
                 scores[key] = scores.get(key, 0) + weight / (self.k + rank + 1)
                 docs[key] = doc
-        return [docs[key] for key in sorted(scores, key=scores.__getitem__, reverse=True)]
+        ranked = [docs[key] for key in sorted(scores, key=scores.__getitem__, reverse=True)]
+        return ranked[:self.top_k]
 
 
 def create_hybrid_retriever(
@@ -121,7 +138,10 @@ def create_hybrid_retriever(
     if not documents:
         raise ValueError(f"No documents are available for access level '{access_level}'.")
 
-    bm25_retriever = BM25Retriever.from_documents(documents)
+    bm25_retriever = BM25Retriever.from_documents(
+        documents,
+        preprocess_func=_normalize_bm25_tokens,
+    )
     bm25_retriever.k = k
 
     # Offline fallback: if no API key or vector retriever fails, return BM25 alone
@@ -143,4 +163,5 @@ def create_hybrid_retriever(
         retriever_a=vector_retriever,
         retriever_b=bm25_retriever,
         semantic_weight=semantic_weight,
+        top_k=k,
     )

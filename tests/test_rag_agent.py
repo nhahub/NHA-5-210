@@ -4,7 +4,7 @@ import pytest
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, HumanMessage
 
-from src.agent import RAGAgent, build_rag_chain, query_rag
+from src.agent import RAGAgent, _extract_used_sources, build_rag_chain, query_rag
 from src.sql_tool import ToolResult
 
 
@@ -143,6 +143,90 @@ def test_dynamic_router_skips_sql_for_pure_policy_question(monkeypatch):
     assert result["sql"] is None
 
 
+def test_router_selects_sql_for_hybrid_question_and_noisy_output(monkeypatch):
+    retriever = FakeRetriever()
+    chain = FakeChain(retriever)
+    llm = FakeLLM(route="The best route is SQL. + POLICY")
+    agent = RAGAgent(chain, retriever, "EMP00001", llm)
+    calls = _stub_sql_tool(
+        monkeypatch,
+        agent,
+        [Document(page_content="Claim total: $40", metadata={"source": "database:expense_claims"})],
+        "SELECT SUM(amount) FROM expense_claims WHERE employee_id = :employee_id",
+    )
+
+    result = query_rag(
+        agent,
+        "How much did I claim for Meals, and what is the policy allowance?",
+    )
+
+    assert calls and calls[0][2] == "employee"
+    assert result["tools_used"] == ["hybrid_retriever", "llm_sql_database"]
+    assert "automatically\nretrieves relevant policy documents too" in llm.prompts[0]
+    assert "remaining personal allowances or budgets" in llm.prompts[0]
+
+
+@pytest.mark.parametrize(
+    ("detail", "expected_status"),
+    [
+        ("SELECT amount FROM expense_claims WHERE employee_id = :employee_id", "SQL query executed successfully and returned 0 matching rows."),
+        ("SQL not run: database unavailable", "SQL lookup could not run (SQL not run: database unavailable)."),
+    ],
+)
+def test_empty_sql_result_injects_query_status_document(monkeypatch, detail, expected_status):
+    retriever = FakeRetriever()
+    llm = FakeLLM(route="SQL.")
+    agent = RAGAgent(None, retriever, "EMP00001", llm)
+    chain = FakeChain(agent.context_retriever)
+    agent.chain = chain
+    _stub_sql_tool(monkeypatch, agent, [], detail)
+
+    query_rag(agent, "How much did I claim for Meals?")
+
+    status_documents = [
+        document for document in chain.retrieved_documents
+        if document.metadata.get("source") == "database:query_status"
+    ]
+    assert len(status_documents) == 1
+    assert status_documents[0].page_content == expected_status
+
+
+def test_extract_used_sources_strips_footer_and_filters_unretrieved_labels():
+    answer, sources = _extract_used_sources(
+        "The policy allows this.\nSOURCES: [policy.pdf (p. 1)] | `database:payroll_history` | made_up",
+        {"policy.pdf (p. 1)", "database:payroll_history", "unused.pdf"},
+    )
+    assert answer == "The policy allows this."
+    assert sources == ["policy.pdf (p. 1)", "database:payroll_history"]
+
+
+def test_extract_used_sources_supports_none_and_missing_footer_fallback():
+    assert _extract_used_sources(
+        "Your profile says this.\nSOURCES: NONE", {"profile.pdf"}
+    ) == ("Your profile says this.", [])
+    assert _extract_used_sources("Answer without a footer", {"b.pdf", "a.pdf"}) == (
+        "Answer without a footer", ["a.pdf", "b.pdf"]
+    )
+
+
+def test_query_rag_returns_only_sources_named_in_answer_footer():
+    documents = [
+        Document(page_content="Used policy", metadata={"source": "policy.pdf", "page": 0}),
+        Document(page_content="Unused policy", metadata={"source": "other.pdf", "page": 0}),
+    ]
+
+    class CitedChain:
+        def invoke(self, _values):
+            return {
+                "answer": "Answer from one source.\nSOURCES: [policy.pdf (p. 1)]",
+                "context": documents,
+            }
+
+    result = query_rag(CitedChain(), "Question?")
+    assert result["answer"] == "Answer from one source."
+    assert result["sources"] == ["policy.pdf (p. 1)"]
+
+
 def test_followup_is_condensed_before_router_and_sql_tool(monkeypatch):
     retriever = FakeRetriever()
     chain = FakeChain(retriever)
@@ -243,6 +327,30 @@ def test_rrf_applies_semantic_weight():
     assert [doc.page_content for doc in retriever.invoke("query")] == ["semantic", "keyword"]
 
 
+def test_rrf_preserves_identical_snippets_from_different_sources():
+    from src.retriever import RRFRetriever
+
+    first = Document(
+        page_content="Identical snippet", metadata={"source": "one.pdf", "page": 0}
+    )
+    second = Document(
+        page_content="Identical snippet", metadata={"source": "two.pdf", "page": 3}
+    )
+
+    class StaticRetriever:
+        def __init__(self, document):
+            self.document = document
+
+        def invoke(self, _query):
+            return [self.document]
+
+    retriever = RRFRetriever(
+        retriever_a=StaticRetriever(first), retriever_b=StaticRetriever(second)
+    )
+
+    assert retriever.invoke("snippet") == [first, second]
+
+
 def test_create_hybrid_retriever_raises_on_empty_store():
     from src import retriever as retriever_module
 
@@ -260,6 +368,7 @@ def test_build_rag_chain_uses_plain_langchain_core(monkeypatch):
     class ContextCheckingLLM:
         def invoke(self, prompt):
             assert "Company policy context" in prompt.to_string()
+            assert "[policy.pdf]" in prompt.to_string()
             return AIMessage(content="Answer from context")
 
     monkeypatch.setattr(agent_module, "get_llm", lambda **_kwargs: ContextCheckingLLM())
@@ -268,6 +377,25 @@ def test_build_rag_chain_uses_plain_langchain_core(monkeypatch):
 
     assert result["answer"] == "Answer from context"
     assert result["context"] == [document]
+
+
+def test_build_rag_agent_reuses_one_llm_for_answer_and_routing(monkeypatch):
+    from src import agent as agent_module
+
+    llm = FakeLLM()
+    calls = []
+
+    def get_llm_once(*_args, **_kwargs):
+        calls.append(True)
+        return llm
+
+    monkeypatch.setattr(agent_module, "get_llm", get_llm_once)
+    agent = agent_module.build_rag_agent(FakeRetriever())
+
+    assert len(calls) == 1
+    assert agent.chain.llm is llm
+    assert agent.router_llm is llm
+    assert agent.action_tool.llm is llm
 
 
 def test_role_filtered_hybrid_retriever_filters_bm25_documents(monkeypatch):
@@ -328,16 +456,73 @@ def test_web_search_tool_uses_serper_when_tavily_key_is_missing(monkeypatch):
     }
 
 
-def test_web_search_tool_is_empty_when_no_provider_key_is_set(monkeypatch, caplog):
+def test_web_search_tool_returns_notice_when_no_provider_key_is_set(monkeypatch, caplog):
     from src.web_search_tool import WebSearchTool
 
     monkeypatch.delenv("TAVILY_API_KEY", raising=False)
     monkeypatch.delenv("SERPER_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     with caplog.at_level(logging.WARNING):
         result = WebSearchTool().run("public question")
 
-    assert result.documents == []
-    assert "no Tavily or Serper API key" in caplog.text
+    assert len(result.documents) == 1
+    assert result.documents[0].page_content == (
+        "External web search is unavailable because no search API key is configured."
+    )
+    assert result.documents[0].metadata == {"source": "web:unavailable"}
+    assert "no search API key is configured" in caplog.text
+
+
+def test_web_search_tool_uses_gemini_google_search_grounding(monkeypatch):
+    from src.web_search_tool import WebSearchTool
+
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    monkeypatch.delenv("SERPER_API_KEY", raising=False)
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-google")
+    calls = _stub_post(monkeypatch, {
+        "candidates": [{
+            "content": {"parts": [{"text": "Grounded public answer."}]},
+            "groundingMetadata": {"groundingChunks": [{
+                "web": {"uri": "https://example.com/source", "title": "Official source"}
+            }]},
+        }]
+    })
+
+    result = WebSearchTool().run("public question")
+
+    assert calls[0][0].endswith("/models/gemini-2.5-flash:generateContent")
+    assert calls[0][1]["params"] == {"key": "test-google"}
+    assert calls[0][1]["timeout"] == 20
+    assert calls[0][1]["json"] == {
+        "contents": [{"parts": [{"text": "public question"}]}],
+        "tools": [{"google_search": {}}],
+    }
+    assert result.documents[0].page_content == "Grounded public answer."
+    assert result.documents[0].metadata == {
+        "source": "web:https://example.com/source", "title": "Official source"
+    }
+
+
+def test_web_search_tool_uses_generic_grounding_source_without_urls(monkeypatch):
+    from src.web_search_tool import WebSearchTool
+
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    monkeypatch.delenv("SERPER_API_KEY", raising=False)
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-google")
+    _stub_post(monkeypatch, {
+        "candidates": [{
+            "content": {"parts": [{"text": "Grounded text without source URLs."}]},
+            "groundingMetadata": {"groundingChunks": []},
+        }]
+    })
+
+    result = WebSearchTool().run("public question")
+
+    assert len(result.documents) == 1
+    assert result.documents[0].page_content == "Grounded text without source URLs."
+    assert result.documents[0].metadata == {
+        "source": "web:google_search", "title": "Google Search Grounding"
+    }
 
 
 def test_web_search_route_adds_web_documents_to_retrieval_context(monkeypatch):
@@ -362,4 +547,4 @@ def test_web_search_route_adds_web_documents_to_retrieval_context(monkeypatch):
         for doc in chain.retrieved_documents
     )
     assert "web:https://irs.gov/limits" in result["sources"]
-    assert result["tools_used"] == ["hybrid_retriever", "web_search"]
+    assert result["tools_used"] == ["web_search"]

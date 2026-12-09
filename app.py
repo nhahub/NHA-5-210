@@ -28,9 +28,9 @@ st.set_page_config(
 
 from src.action_tool import PendingAction
 from src.auth import authenticate, get_access_level
-from src.config import DB_PATH
+from src.config import CHROMA_DIR, DB_PATH
 from src.database import ensure_transactional_tables
-from src.agent import build_rag_agent, query_rag
+from src.agent import RAGAgent, build_rag_agent, query_rag
 from src.retriever import (
     load_vectorstore,
     create_hybrid_retriever,
@@ -248,6 +248,12 @@ def get_rag_chain():
     return st.session_state.rag_chain
 
 
+def _sync_agent_chat_history() -> None:
+    chain = st.session_state.get("rag_chain")
+    if isinstance(chain, RAGAgent):
+        chain.sync_chat_history(st.session_state.chat_history)
+
+
 def _render_pending_action() -> None:
     """Show a confirmation card and execute an action only after confirmation."""
     pending_action: PendingAction | None = st.session_state.pending_action
@@ -262,12 +268,16 @@ def _render_pending_action() -> None:
             if st.button("✅ Confirm", key="confirm_hr_action", type="primary"):
                 try:
                     confirmation = get_rag_chain().action_tool.execute(pending_action)
+                except (ValueError, PermissionError) as exc:
+                    logger.info("HR action was not completed: %s", exc)
+                    confirmation = f"Action not completed: {exc}"
                 except Exception:
                     logger.exception("HR action execution failed")
                     confirmation = "I couldn't complete that action. Please try again later."
                 st.session_state.chat_history.append({
                     "role": "assistant", "content": confirmation,
                 })
+                _sync_agent_chat_history()
                 st.session_state.pending_action = None
                 st.rerun()
         with cancel_col:
@@ -275,6 +285,7 @@ def _render_pending_action() -> None:
                 st.session_state.chat_history.append({
                     "role": "assistant", "content": "The proposed action was cancelled.",
                 })
+                _sync_agent_chat_history()
                 st.session_state.pending_action = None
                 st.rerun()
 
@@ -332,6 +343,7 @@ def show_chat():
     # Pop a staged suggestion so it is handled only once after rerun.
     prompt = st.chat_input("Ask a question...") or st.session_state.pop("pending_prompt", None)
     if prompt:
+        _sync_agent_chat_history()
         # Display user message
         st.session_state.chat_history.append({
             "role": "user", "content": prompt
@@ -352,6 +364,12 @@ def show_chat():
                     pending_action = result.get("pending_action")
                     if pending_action is not None:
                         st.session_state.pending_action = pending_action
+                except ValueError as exc:
+                    logger.info("Chat request could not be completed: %s", exc)
+                    answer = str(exc)
+                    sources = []
+                    tools_used = []
+                    sql = None
                 except Exception:
                     logger.exception("Chat query failed")
                     answer = "I couldn't complete that request right now. Please try again later."
@@ -370,6 +388,7 @@ def show_chat():
             "tools_used": tools_used,
             "sql": sql,
         })
+        _sync_agent_chat_history()
 
         if st.session_state.pending_action is not None:
             st.rerun()
@@ -432,6 +451,13 @@ def main():
             "python scripts/generate_documents.py\n"
             "python scripts/build_vectorstore.py\n"
             "```"
+        )
+        return
+
+    if not os.path.isdir(CHROMA_DIR) or not os.listdir(CHROMA_DIR):
+        st.error(
+            "⚠️ The policy vector store is missing or empty. Run "
+            "`python scripts/build_vectorstore.py` before starting the portal."
         )
         return
 

@@ -8,6 +8,7 @@ import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from .config import DB_PATH
@@ -22,6 +23,10 @@ REVIEW_ACTIONS = {"review_leave_request", "review_expense_claim"}
 
 def _positive_int(params: dict[str, Any], key: str) -> int:
     value = params.get(key)
+    if isinstance(value, str):
+        digits = value.strip()
+        if digits.isascii() and digits.isdigit():
+            value = int(digits)
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         label = {"days": "Days", "request_id": "Request ID", "claim_id": "Claim ID"}.get(
             key, key.replace("_", " ").capitalize()
@@ -53,6 +58,7 @@ class HRActionTool:
         llm = self.llm or get_llm(temperature=0)
         prompt = f"""Extract one NovaCorp HR action from the user's request.
 Return only a JSON object with `action_type` and `params`. Do not return SQL.
+Today's date is {date.today().isoformat()}. Resolve relative leave dates from this date and return ISO dates.
 Allowed action_type values and params:
 - submit_leave_request: leave_type, start_date, end_date, days
 - submit_expense_claim: category, amount, description
@@ -92,6 +98,9 @@ Use null for any missing field. User request: {question}"""
     def _validate(cls, action_type: str, params: dict[str, Any]) -> dict[str, Any]:
         if action_type == "submit_leave_request":
             leave_type = cls._required_text(params, "leave_type")
+            leave_type = {value.casefold(): value for value in LEAVE_TYPES}.get(
+                leave_type.casefold(), leave_type
+            )
             if leave_type not in LEAVE_TYPES:
                 raise ValueError("Leave type must be PTO, Sick, Mental Health, or Volunteer.")
             dates = {}
@@ -106,7 +115,16 @@ Use null for any missing field. User request: {question}"""
                 dates[key] = parsed
             if dates["end_date"] < dates["start_date"]:
                 raise ValueError("End date must be on or after start date.")
-            days = _positive_int(params, "days")
+            expected_days = (dates["end_date"] - dates["start_date"]).days + 1
+            days = (
+                expected_days
+                if params.get("days") is None
+                else _positive_int(params, "days")
+            )
+            if days != expected_days:
+                raise ValueError(
+                    f"Days must match the inclusive date range ({expected_days} calendar days)."
+                )
             return {
                 "leave_type": leave_type,
                 "start_date": dates["start_date"].isoformat(),
@@ -116,12 +134,20 @@ Use null for any missing field. User request: {question}"""
 
         if action_type == "submit_expense_claim":
             category = cls._required_text(params, "category")
+            category = {value.casefold(): value for value in EXPENSE_CATEGORIES}.get(
+                category.casefold(), category
+            )
             if category not in EXPENSE_CATEGORIES:
                 raise ValueError("Expense category must be Travel, Meals, Equipment, Training, or Books.")
             amount = params.get("amount")
-            if isinstance(amount, bool) or not isinstance(amount, (int, float)):
+            if isinstance(amount, str):
+                amount = amount.strip().lstrip("$").replace(",", "").strip()
+            if isinstance(amount, bool) or not isinstance(amount, (int, float, str)):
                 raise ValueError("Amount must be a positive number.")
-            amount = float(amount)
+            try:
+                amount = float(amount)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Amount must be a positive number.") from exc
             if not math.isfinite(amount) or amount <= 0:
                 raise ValueError("Amount must be a positive number.")
             return {
@@ -134,6 +160,9 @@ Use null for any missing field. User request: {question}"""
             id_key = "request_id" if action_type == "review_leave_request" else "claim_id"
             record_id = _positive_int(params, id_key)
             decision = cls._required_text(params, "decision")
+            decision = {"approved": "Approved", "rejected": "Rejected"}.get(
+                decision.casefold(), decision
+            )
             if decision not in {"Approved", "Rejected"}:
                 raise ValueError("Decision must be Approved or Rejected.")
             return {id_key: record_id, "decision": decision}
@@ -156,10 +185,37 @@ Use null for any missing field. User request: {question}"""
             return f"{params['decision']} leave request #{params['request_id']}."
         return f"{params['decision']} expense claim #{params['claim_id']}."
 
+    @staticmethod
+    def _validate_review_target(
+        action_type: str,
+        params: dict[str, Any],
+        reviewer_employee_id: str,
+    ) -> str:
+        table, id_key, record_label = (
+            ("leave_requests", "request_id", "leave request")
+            if action_type == "review_leave_request"
+            else ("expense_claims", "claim_id", "expense claim")
+        )
+        uri = f"{Path(DB_PATH).resolve().as_uri()}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as conn:
+            row = conn.execute(
+                f"SELECT employee_id, status FROM {table} WHERE id = ?",
+                (params[id_key],),
+            ).fetchone()
+
+        if row is None:
+            raise ValueError(f"No {record_label} found with ID {params[id_key]}.")
+        owner_employee_id, status = row
+        if str(status or "").casefold() != "pending":
+            raise ValueError(f"Only Pending {record_label}s can be reviewed.")
+        if owner_employee_id == reviewer_employee_id:
+            raise PermissionError("You cannot approve or reject your own request.")
+        return str(owner_employee_id)
+
     def propose(
         self, question: str, employee_id: str | None, access_level: str
     ) -> tuple[PendingAction | None, str]:
-        """Parse and validate a proposed action without touching the database."""
+        """Validate a proposed action without writing; review proposals check their target."""
         if not employee_id:
             return None, "Sign in before submitting or reviewing an HR action."
         try:
@@ -167,7 +223,14 @@ Use null for any missing field. User request: {question}"""
             if action_type in REVIEW_ACTIONS and access_level != "hr":
                 raise PermissionError("Only HR Admins can approve or reject requests.")
             params = self._validate(action_type, params)
+            review_owner = None
+            if action_type in REVIEW_ACTIONS:
+                review_owner = self._validate_review_target(
+                    action_type, params, employee_id
+                )
             summary = self._summary(action_type, params)
+            if review_owner is not None:
+                summary += f" (employee {review_owner}; status: Pending)."
             return PendingAction(action_type, summary, params, employee_id, access_level), summary
         except (ValueError, PermissionError) as exc:
             return None, str(exc)
@@ -179,7 +242,11 @@ Use null for any missing field. User request: {question}"""
         """Execute a validated action using fixed parameterized SQLite statements."""
         if action.action_type in REVIEW_ACTIONS and action.access_level != "hr":
             raise PermissionError("Only HR Admins can approve or reject requests.")
+        if action.action_type in REVIEW_ACTIONS and not action.employee_id:
+            raise ValueError("An HR reviewer employee ID is required.")
         params = self._validate(action.action_type, action.params)
+        if action.action_type in REVIEW_ACTIONS:
+            self._validate_review_target(action.action_type, params, action.employee_id)
 
         with closing(sqlite3.connect(DB_PATH)) as conn, conn:
             if action.action_type == "submit_leave_request":
@@ -213,15 +280,19 @@ Use null for any missing field. User request: {question}"""
             if action.action_type == "review_leave_request":
                 record_id = params["request_id"]
                 cursor = conn.execute(
-                    "UPDATE leave_requests SET status = ? WHERE id = ?",
-                    (params["decision"], record_id),
+                    "UPDATE leave_requests SET status = ? "
+                    "WHERE id = ? AND status = 'Pending' AND employee_id <> ?",
+                    (params["decision"], record_id, action.employee_id),
                 )
             else:
                 record_id = params["claim_id"]
                 cursor = conn.execute(
-                    "UPDATE expense_claims SET status = ? WHERE id = ?",
-                    (params["decision"], record_id),
+                    "UPDATE expense_claims SET status = ? "
+                    "WHERE id = ? AND status = 'Pending' AND employee_id <> ?",
+                    (params["decision"], record_id, action.employee_id),
                 )
             if cursor.rowcount == 0:
-                raise ValueError(f"No record found with ID {record_id}.")
+                raise ValueError(
+                    f"Record #{record_id} is no longer Pending or cannot be reviewed by its owner."
+                )
             return f"Record #{record_id} updated to {params['decision']}."
